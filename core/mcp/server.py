@@ -259,7 +259,9 @@ async def unlock_verify(
     The price was decided when the human answered: the SLA amount inside the
     SLA window, the grace amount after it, always in the asset the admission
     was paid in. get_verify shows it as service_window.unlock_amount before
-    you pay. Omit payment_signature first: standard x402-aware
+    you pay. The unlock must be paid from the same wallet that paid the
+    admission; a payment from any other wallet is refused and nothing is
+    taken. Omit payment_signature first: standard x402-aware
     MCP clients handle the payment request and retry through MCP metadata
     automatically. Generic clients can pass the resulting x402 signature
     manually. Never pass a private key.

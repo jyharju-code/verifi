@@ -280,7 +280,7 @@
         <div class="tool-grid">
           <div class="tool"><code>verify_claim</code><span>Submit the request, optionally register a callback, and pass gate 1.</span></div>
           <div class="tool"><code>get_verify</code><span>Poll the request without payment.</span></div>
-          <div class="tool"><code>unlock_verify</code><span>Pay the SLA or grace unlock and receive the answer.</span></div>
+          <div class="tool"><code>unlock_verify</code><span>Pay the SLA or grace unlock and receive the answer. It must be paid from the same wallet that paid the admission.</span></div>
           <div class="tool"><code>verifi_info</code><span>Read the service rules and the current terms.</span></div>
         </div>
         <p>For a paid gate, the tool returns the standard x402 requirement understood by x402-aware MCP clients, with the terms in <code>extensions</code>:</p>
