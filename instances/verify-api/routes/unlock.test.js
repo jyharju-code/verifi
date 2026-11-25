@@ -6,11 +6,11 @@ import assert from 'node:assert/strict';
 import { decodePaymentRequiredHeader, encodePaymentSignatureHeader } from '@x402/core/http';
 
 import { publicView } from './verify.js';
-import { USDC, EURC, NETWORK, quote, boundTerms, signed, settleRecorded, withStack } from './testkit.js';
+import { USDC, EURC, NETWORK, quote, boundTerms, signed, settleRecorded, withStack, account } from './testkit.js';
 
 const ID = '0f3f7d0a-0000-4000-8000-0000000000aa';
 
-function chain(asset, { status = 'accepted', window = 'sla', unlocked = false, credit = false } = {}) {
+function chain(asset, { status = 'accepted', window = 'sla', unlocked = false, credit = false, owner = account.address } = {}) {
   const t = boundTerms(quote('st_one'), asset);
   const ready = ['accepted', 'rejected', 'refined'].includes(status);
   return {
@@ -18,6 +18,11 @@ function chain(asset, { status = 'accepted', window = 'sla', unlocked = false, c
     verdict: ready ? status : null, explanation: ready ? 'Checked by a human.' : null,
     response: ready ? 'Checked by a human.' : null, response_time_ms: ready ? 1234 : null,
     entry_source: 'x402', entry_list_price_usdc: '0.10', entry_charged_usdc: asset === USDC ? '0.12' : '0.00',
+    // A paid chain always records who paid the admission: core sets
+    // entry_payer = COALESCE(payer, agent_id) on the entry settlement. The
+    // unlock is bound to that wallet, so the fixture must carry one or it
+    // describes a chain the product cannot produce.
+    entry_payer: owner,
     unlock_source: unlocked ? 'x402' : null, unlock_list_price_usdc: '2.90', unlock_charged_usdc: '0.00',
     result_unlocked: unlocked, free_use_number: null, failure_credit_granted: credit,
     failure_reason: status === 'expired' ? 'human_timeout' : null,
@@ -123,6 +128,27 @@ test('paying the unlock releases the result and records the unlock', () => withS
   assert.deepEqual(facilitator.calls, [['verify', EURC, '1450000'], ['settle', EURC, '1450000']]);
   await settleRecorded(core);
   assert.deepEqual(core.payments.map((p) => p.kind), ['unlock']);
+}));
+
+test('a wallet that did not pay the admission is refused and nothing settles', () => withStack(async ({ core, facilitator, base }) => {
+  // The chain belongs to someone else. The caller signs a valid payment for
+  // the right asset and the right amount, so the only thing wrong is the
+  // wallet. That is exactly the case the ownership rule exists for.
+  core.verifies.set(ID, chain(EURC, { window: 'sla', owner: '0x2222222222222222222222222222222222222222' }));
+  const first = await unlock(base);
+  const payload = await signed(decodePaymentRequiredHeader(first.headers.get('payment-required')));
+  const res = await unlock(base, { 'PAYMENT-SIGNATURE': encodePaymentSignatureHeader(payload) });
+  assert.equal(res.status, 403);
+  const body = await res.json();
+  assert.match(body.error, /wallet that paid the admission/);
+  // The signature is verified with the facilitator (that is the payment check
+  // that already ran), but nothing is settled: no funds move and no ledger row
+  // is written. Asserting the settlement call is absent is the claim that
+  // matters, and it has to name the call rather than assert an empty list.
+  assert.deepEqual(facilitator.calls.filter(([kind]) => kind === 'settle'), []);
+  // Nothing was recorded against the chain either: no unlock payment row.
+  assert.deepEqual(core.payments.filter((p) => p.kind === 'unlock'), []);
+  assert.equal(core.verifies.get(ID).result_unlocked, false);
 }));
 
 test('an unlock paid in the other asset matches nothing and is never settled', () => withStack(async ({ core, facilitator, base }) => {
