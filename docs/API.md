@@ -402,7 +402,7 @@ The MCP endpoint is `https://verifi.cloud/mcp`. It exposes four tools:
 | --- | --- |
 | `verify_claim` | Submit a request, optionally register a callback, and pass gate 1 |
 | `get_verify` | Poll a request without payment |
-| `unlock_verify` | Pay the SLA or grace unlock and receive the ready answer |
+| `unlock_verify` | Pay the SLA or grace unlock and receive the ready answer. Must be paid from the wallet that paid the admission |
 | `verifi_info` | Read service rules and the current terms |
 
 An x402-aware MCP client handles a paid gate as follows:

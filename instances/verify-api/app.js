@@ -31,6 +31,7 @@ import {
   auditRequest,
   publicBase,
 } from './routes/verify.js';
+import { checkUnlockOwnership, payerFromSignature } from './routes/unlock-ownership.js';
 import {
   admissionPrice,
   assetSymbols,
@@ -385,8 +386,26 @@ export function createApp({ env = process.env, facilitatorClient } = {}) {
             : res.status(400).json({ error: 'pass the verify id as ?id=<uuid>', detail: 'No payment was taken.' });
         }
         // This handler runs only after the current unlock request's x402
-        // signature has been verified. A previous paid entry is not proof that
-        // an unauthenticated caller controls the wallet.
+        // signature has been verified, and before settlement. A previous paid
+        // entry is not proof that an unauthenticated caller controls the
+        // wallet, so ownership is checked against the wallet that signed this
+        // payment. A refusal here is a 4xx, which makes x402 cancel settlement,
+        // so no funds move for a caller that is not the admission payer.
+        const payer = payerFromSignature(req);
+        const ownership = checkUnlockOwnership(req.unlockVerify, payer);
+        if (!ownership.allowed) {
+          if (req.auditContext) req.auditContext.wallet_ownership_proven = false;
+          console.error(
+            `unlock refused for ${req.unlockVerifyId}: ${ownership.reason} ` +
+              `(payer ${payer ?? 'unknown'}, owner ${req.unlockVerify?.entry_payer ?? 'none'})`,
+          );
+          return res.status(403).json({
+            error: 'this result belongs to the wallet that paid the admission',
+            detail:
+              'The unlock must be paid from the same wallet as the admission. ' +
+              'No payment was taken.',
+          });
+        }
         if (req.auditContext) req.auditContext.wallet_ownership_proven = true;
         recordSettlementOnFinish(res, 'unlock', () => req.unlockVerifyId);
         // x402 buffers this body and only releases it after settlement succeeds.
